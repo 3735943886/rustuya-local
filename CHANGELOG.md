@@ -4,6 +4,8 @@ Release notes are read by the release workflow before publishing.
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-03
+
 - The rustuya panel is no longer in the sidebar. It is an administrator page at `/rustuya`, opened from *Configure →
   Open the rustuya panel* (or a bookmark), and the *Add to the sidebar* option and the panel's *Hide panel* are gone;
   its close button returns to the integration's page. A sidebar entry added before disappears on upgrade. The panel is
