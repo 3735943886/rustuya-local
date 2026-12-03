@@ -10,6 +10,8 @@ Release notes are read by the release workflow before publishing.
   now registered before the service starts, so its *Settings* stay reachable when the start fails.
 - A device that sends its values as pushes rather than as a state snapshot is no longer logged as *connected but has
   sent no state*, nor counted as not connected in the line a minute after the start: it was available all along.
+- Accept any ildevice-homeassistant 0.2.x from 0.2.4 on, instead of exactly 0.2.1: another integration on the same Home
+  Assistant that pins its own version (rusthinq does) replaced it, or had its own replaced.
 
 ## [0.2.3] — 2026-11-17
 
