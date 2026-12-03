@@ -188,6 +188,7 @@ class BridgeClient(_BridgeFollower):
         self._last_state: dict[str, dict] = {}
         self._link_logged: dict[str, str | None] = {}       # per device: the error last logged (None: connected)
         self._state_timers: dict[str, asyncio.TimerHandle] = {}     # connected, its state not heard yet
+        self._heard: set[str] = set()                       # devices whose values reached the engine, by any event
         self._undecodable: set[str] = set()                 # devices whose event payload could not be read, logged
 
     def stop(self) -> None:
@@ -349,7 +350,7 @@ class BridgeClient(_BridgeFollower):
     def link_summary(self) -> dict[str, int | None]:
         """Where the device file's devices stand, in numbers, for a host to log once things have settled: `file` (in
         the device file), `held` (of those, on the bridge; None while the bridge has not answered `status`), and of the
-        held ones `reporting` (state heard), `not_connected` (the bridge gave an error), `no_state` (connected, no state
+        held ones `reporting` (values heard), `not_connected` (the bridge gave an error), `no_state` (connected, no state
         yet) and `not_heard` (the bridge said nothing of it). A sub-device has no link of its own, and a gateway may
         have no state: each counts by what it has."""
         records = self._records or {}
@@ -364,7 +365,7 @@ class BridgeClient(_BridgeFollower):
             conn = self._last_conn.get(device_id)
             if isinstance(conn, Disconnected):
                 counts["not_connected"] += 1
-            elif device_id in self._last_state or (conn is not None and device_id in gateways):
+            elif device_id in self._heard or (conn is not None and device_id in gateways):
                 counts["reporting"] += 1
             elif conn is not None:
                 counts["no_state"] += 1
@@ -408,6 +409,7 @@ class BridgeClient(_BridgeFollower):
     def _forget(self, device_id: str) -> None:
         if (timer := self._state_timers.pop(device_id, None)) is not None:
             timer.cancel()
+        self._heard.discard(device_id)
         self._undecodable.discard(device_id)
         self._link_logged.pop(device_id, None)
         self._last_conn.pop(device_id, None)
@@ -437,9 +439,12 @@ class BridgeClient(_BridgeFollower):
                 _LOGGER.warning("could not read the dps in an event from device %s (logged once): %r", device_id,
                                 payload)
             return
-        if vars_["type"] == "state":             # kept even before `sync_devices`: retained ones may come first
+        # any live event makes the device available, as a state does (the hub ignores the other retained ones)
+        if dps and (vars_["type"] == "state" or not retained):
+            self._heard.add(device_id)
             if (timer := self._state_timers.pop(device_id, None)) is not None:
                 timer.cancel()
+        if vars_["type"] == "state":             # kept even before `sync_devices`: retained ones may come first
             # merged: with a `{dp}` in the event topic every retained message carries one dp
             self._last_state[device_id] = {**self._last_state.get(device_id, {}), **dps}
         self.runner.on_bridge_message(device_id, Message(vars_["type"], dps), retained=retained)
@@ -481,6 +486,7 @@ class BridgeClient(_BridgeFollower):
             self._registered.clear()
             self._last_conn.clear()
             self._last_state.clear()
+            self._heard.clear()
         elif not target or target == "bridge":
             return
         elif action == "add":

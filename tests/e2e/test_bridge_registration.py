@@ -419,10 +419,11 @@ async def test_connected_without_state_is_logged(chain, caplog, monkeypatch):
     from rustuya_local import bridge_client as bc
     monkeypatch.setattr(bc, "STATE_WAIT", 0.05)
     bridge, il, runner, bridge_client = chain
-    bridge_client.sync_devices([lamp("quiet"), lamp("talks"), lamp("gw")])
+    bridge_client.sync_devices([lamp("quiet"), lamp("talks"), lamp("pushes"), lamp("gw")])
     await settle(runner, bridge_client, bridge, il)
     await reply(bridge, json.dumps({"action": "status", "status": "ok", "offset": 0, "has_more": False,
                                     "devices": {"quiet": {"id": "quiet"}, "talks": {"id": "talks"}, "gw": {"id": "gw"},
+                                                "pushes": {"id": "pushes"},
                                                 "child": {"id": "child", "cid": "c1", "parent_id": "gw"}}}))
     await settle(runner, bridge_client, bridge, il)
     caplog.set_level("WARNING", logger="rustuya_local.bridge_client")
@@ -430,8 +431,13 @@ async def test_connected_without_state_is_logged(chain, caplog, monkeypatch):
     await bridge.publish("rustuya/error/quiet", '{"errorCode":0}', 0, False)
     await bridge.publish("rustuya/error/talks", '{"errorCode":0}', 0, False)
     await bridge.publish("rustuya/event/state/talks", '{"1":true}', 0, False)
+    await bridge.publish("rustuya/error/pushes", '{"errorCode":0}', 0, False)      # available by a push, no snapshot
+    await bridge.publish("rustuya/event/active/pushes", '{"1":true}', 0, False)
     await settle(runner, bridge_client, bridge)
     await asyncio.sleep(0.15)
+    assert runner.hub.drivers["pushes"].synced
+    summary = bridge_client.link_summary()
+    assert (summary["reporting"], summary["no_state"]) == (3, 1)                   # talks, pushes, gw; quiet
     lines = [r.getMessage() for r in caplog.records
              if r.name == "rustuya_local.bridge_client" and r.levelname == "WARNING"]
     assert lines == ["device quiet is connected but has sent no state within 0s; it remains unavailable"]

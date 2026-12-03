@@ -8,6 +8,8 @@ Release notes are read by the release workflow before publishing.
   Open the rustuya panel* (or a bookmark), and the *Add to the sidebar* option and the panel's *Hide panel* are gone;
   its close button returns to the integration's page. A sidebar entry added before disappears on upgrade. The panel is
   now registered before the service starts, so its *Settings* stay reachable when the start fails.
+- A device that sends its values as pushes rather than as a state snapshot is no longer logged as *connected but has
+  sent no state*, nor counted as not connected in the line a minute after the start: it was available all along.
 
 ## [0.2.3] — 2026-11-17
 
