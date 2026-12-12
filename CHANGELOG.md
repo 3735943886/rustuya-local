@@ -4,6 +4,17 @@ Release notes are read by the release workflow before publishing.
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-12
+
+- After every reconnection to the IL broker, publish every device's descriptor and current values again, not only the
+  producer's presence. A broker that lost its retained messages (Homey's in-app broker after a restart, or any broker
+  without persistence) was left with devices that were online but had no descriptor or value (ildevice il-mqtt.md
+  M-17).
+- Require tuya-interpreter 0.1.3, so an existing installation upgrades too. It brings 0.1.2's classification (a plug or
+  one-gang switch is an IL `switch` with `role: on`; a battery percentage has `role: battery`) and 0.1.3's battery
+  level: a `battery_state` select (low, middle, high) has class `battery`, so a consumer can warn of a low battery.
+  **Its value `middle` is now `medium`**: an automation that compares it needs the new word.
+
 ## [0.2.4] — 2026-12-03
 
 - The rustuya panel is no longer in the sidebar. It is an administrator page at `/rustuya`, opened from *Configure →

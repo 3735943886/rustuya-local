@@ -9,14 +9,14 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/3735943886/rustuya-local/issues",
   "requirements": [
-    "tuya-interpreter>=0.1.1",
+    "tuya-interpreter>=0.1.3",
     "paho-mqtt>=2.0",
     "rustuya-manager>=0.2.3",
     "pyrustuyabridge>=0.4.6",
     "pymqttd==0.1.0",
-    "rustuya-local==0.2.4",
+    "rustuya-local==0.2.5",
     "ildevice-homeassistant>=0.2.4,<0.3"
   ],
   "single_config_entry": true,
-  "version": "0.2.4"
+  "version": "0.2.5"
 }
