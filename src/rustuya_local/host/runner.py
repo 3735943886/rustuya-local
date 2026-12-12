@@ -99,6 +99,10 @@ class Runner:
         self._presence_unsub: Unsubscribe | None = None
         self._accepting = False
         self._failed: dict[str, dict] = {}         # records sync_devices could not drive, tried again on reload
+        # The last retained payload of every IL topic this runner published (an empty one removes it). A broker may
+        # lose retained messages (one without persistence, or restarted inside a hub such as Homey's), and the drivers
+        # describe themselves once: after each (re)connection all of it is published again (il-mqtt.md M-17).
+        self._retained: dict[str, Publish] = {}
 
     async def start(self) -> None:
         """Subscribe on the IL side, publish presence and every descriptor (retained)."""
@@ -115,7 +119,7 @@ class Runner:
             hooks = getattr(self.il, "on_connect", None)
             if hooks is not None:
                 hooks.append(self._reconnected)
-            self.run(self.hub.start(now=self.clock()))
+            self._republish()
         except BaseException:
             await self.stop(offline=False)
             raise
@@ -276,11 +280,23 @@ class Runner:
 
     def _reconnected(self) -> None:
         if self._accepting:
-            self.run(self.hub.start(now=self.clock()))             # restore presence and descriptors after reconnect
+            self._republish()
+
+    def _republish(self) -> None:
+        """Presence and any descriptor not yet published, then every retained descriptor and value published before;
+        anything still queued is newer and follows."""
+        self.run(self.hub.start(now=self.clock()))
+        presence = self.hub.il.presence
+        self.run([p for topic, p in self._retained.items() if topic != presence])
 
     async def _publish_loop(self) -> None:
         while True:
             p: Publish = await self._out.get()
+            if p.retain and p.side == IL:
+                if p.payload in ("", b""):
+                    self._retained.pop(p.topic, None)
+                else:
+                    self._retained[p.topic] = p
             try:
                 await self.il.publish(p.topic, p.payload, p.qos, p.retain)
             except Exception:
