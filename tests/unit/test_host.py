@@ -132,6 +132,36 @@ async def test_stopped_runner_ignores_late_callbacks_and_can_restart():
         hub.close()
 
 
+async def test_a_reconnection_publishes_descriptors_and_values_again():
+    """il-mqtt.md M-17: a broker that lost its retained messages (Homey's, restarted) gets everything back."""
+    il = InProcessTransport()
+    il.on_connect = []
+    hub = Hub([lamp('lamp1')])
+    runner = Runner(hub, il)
+    try:
+        await runner.start()
+        runner.on_bridge_message('lamp1', Connected())
+        runner.on_bridge_message('lamp1', Message('state', {'20': True, '22': 1000, '23': 0}))
+        await runner.drain()
+        before = {t: m.payload for t, m in il.retained.items()}
+        assert 'il/lamp1/descriptor' in before and len(before) > 3
+        il.retained.clear()                        # the broker restarted without them
+        for hook in il.on_connect:
+            hook()
+        await runner.drain()
+        assert {t: m.payload for t, m in il.retained.items()} == before
+        runner.remove_device('lamp1')              # a cleared topic is not brought back
+        await runner.drain()
+        il.retained.clear()
+        for hook in il.on_connect:
+            hook()
+        await runner.drain()
+        assert set(il.retained) == {'il/_producer/tuya'}
+    finally:
+        await runner.stop()
+        hub.close()
+
+
 async def test_failed_runner_start_removes_subscriptions_and_finishes_the_worker():
     class BrokenTransport(InProcessTransport):
         async def subscribe(self, topic, callback, qos=1):
