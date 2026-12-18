@@ -4,11 +4,32 @@ import pytest
 from tuya_interpreter import Connected, Disconnected, Message
 
 from rustuya_local.host import BridgeCommand, Hub, Publish
-from tests.unit.tuya_samples import curtain, light
+from tests.unit.tuya_samples import curtain, light, metering_plug
 
 
 def topics(pubs, side=None):
     return {p.topic: p for p in pubs if isinstance(p, Publish) and (side is None or p.side == side)}
+
+
+def test_a_refresh_block_asks_the_bridge_for_an_updatedps_with_the_dp_ids():
+    from rustuya_local.host import Schedule
+
+    hub = Hub([metering_plug()], overrides={"pp": {"refresh": {"codes": ["cur_power", "cur_voltage"]}}})
+    hub.start()
+    hub.on_bridge_message(0, "plug1", Connected())
+    assert Schedule("plug1", "refresh", 30.0) in hub.on_bridge_message(1, "plug1", Message("state", {"1": True}))
+    out = hub.on_timer(31, "plug1", "refresh")
+    assert BridgeCommand("plug1", "request", cmd=18, data=[19, 20]) in out
+    assert Schedule("plug1", "refresh", 30.0) in out
+
+
+def test_a_send_channel_this_host_does_not_know_is_skipped_not_fatal(caplog):
+    from tuya_interpreter import SendMessage, Value
+
+    hub = Hub([light()])
+    out = hub.il.actions("lamp1", [SendMessage("future", {"x": 1}), Value("switch_led", True)])
+    assert out == [Publish("il", "il/lamp1/switch_led", "true", True, 1)]
+    assert "cannot send it" in caplog.text
 
 
 def test_bridge_to_il_and_back():

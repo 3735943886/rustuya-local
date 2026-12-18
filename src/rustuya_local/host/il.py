@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,6 +17,9 @@ from tuya_interpreter import (
     SettingsChanged,
     Value,
 )
+
+_LOGGER = logging.getLogger(__name__)
+UPDATEDPS = 18  # Tuya command: report these DPs again
 
 IL = "il"
 
@@ -52,10 +56,13 @@ class Unschedule:
 
 @dataclass(frozen=True)
 class BridgeCommand:
-    """Ask the host to tell the bridge to read (`get`) or write (`set`, `dps`) a device."""
+    """Ask the host to tell the bridge to read (`get`) or write (`set`, `dps`) a device, or to send it a raw Tuya
+    command (`request`, `cmd` and its `data`)."""
     device_id: str
     action: str
     dps: dict[str, Any] | None = None
+    cmd: int | None = None
+    data: Any = None
 
 
 @dataclass(frozen=True)
@@ -125,9 +132,13 @@ class IlTopics:
             elif isinstance(output, CancelTimer):
                 actions.append(Unschedule(device_id, output.name))
             elif isinstance(output, SendMessage):
-                if output.channel != "set":
-                    raise ValueError(f"unsupported driver send channel: {output.channel}")
-                actions.append(BridgeCommand(device_id, "set", output.json["dps"]))
+                if output.channel == "set":
+                    actions.append(BridgeCommand(device_id, "set", output.json["dps"]))
+                elif output.channel == "refresh":
+                    # Always the DP ids: without `data` the bridge's transport guesses a plug's [18, 19, 20].
+                    actions.append(BridgeCommand(device_id, "request", cmd=UPDATEDPS, data=list(output.json["dps"])))
+                else:   # a channel from a newer engine: skipped, so the rest of the effects still apply
+                    _LOGGER.warning("skipped a %s message to %s: this host cannot send it", output.channel, device_id)
             elif isinstance(output, SettingsChanged):
                 actions.append(SaveSettings(device_id, output.block))
             else:

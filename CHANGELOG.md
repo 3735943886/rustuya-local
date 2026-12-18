@@ -4,6 +4,15 @@ Release notes are read by the release workflow before publishing.
 
 ## [Unreleased]
 
+- Refresh: a device whose override has a `refresh` block is asked periodically to report those DPs again (Tuya
+  `UPDATEDPS`), for a metering plug that leaves power, current and voltage unreported on a steady load (#10). Off unless
+  a block turns it on; with one, the device gets a *Refresh interval* setting (seconds, `0` off, at least 15). See
+  tuya-interpreter's device customization docs. The bridge is sent `{"action": "request", "cmd": 18, "data": [<dp
+  ids>]}` with the DP ids always given.
+- A send channel from a newer tuya-interpreter that this version cannot handle is skipped with a warning, instead of
+  dropping the rest of that device's update.
+- Require tuya-interpreter 0.1.4.
+
 ## [0.2.5] — 2026-12-12
 
 - After every reconnection to the IL broker, publish every device's descriptor and current values again, not only the
