@@ -69,6 +69,7 @@ PLATFORMS = [
     "siren",
     "switch",
     "text",
+    "time",
     "vacuum",
     "valve",
 ]

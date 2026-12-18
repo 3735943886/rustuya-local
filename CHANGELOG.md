@@ -12,6 +12,7 @@ Release notes are read by the release workflow before publishing.
   The bridge is sent `{"action": "request", "cmd": 18, "data": [<dp ids>]}` with the DP ids always given.
 - A send channel from a newer tuya-interpreter that this version cannot handle is skipped with a warning, instead of
   dropping the rest of that device's update.
+- A writable text of class `time` is a Home Assistant time entity, as ildevice-homeassistant has it since 0.2.5.
 - Require tuya-interpreter 0.1.5 and ildevice-homeassistant 0.2.9, which registers such an entity disabled. The rule
   pack level is now 5: pack files that use `refresh` reach only this version and later, since an older tuya-interpreter
   refuses the key.
