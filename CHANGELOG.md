@@ -4,15 +4,17 @@ Release notes are read by the release workflow before publishing.
 
 ## [Unreleased]
 
-- Refresh: a device whose override has a `refresh` block is asked periodically to report those DPs again (Tuya
-  `UPDATEDPS`), for a metering plug that leaves power, current and voltage unreported on a steady load (#10). Off unless
-  a block turns it on; with one, the device gets a *Refresh interval* setting (seconds, `0` off, at least 15). See
-  tuya-interpreter's device customization docs. The bridge is sent `{"action": "request", "cmd": 18, "data": [<dp
-  ids>]}` with the DP ids always given.
+- Refresh: a metering plug that leaves power, current and voltage unreported on a steady load can be asked periodically to
+  report them again (Tuya `UPDATEDPS`, #10). A device with such DPs has a *Refresh interval* setting (seconds, `0` off, at
+  least 15). It is off until you set it. For the 25 products in tuya-interpreter's list of those known to need it the
+  setting is shown; for any other metering device its entity is registered disabled, to be enabled if needed. A `refresh`
+  block in an override sets the DPs and the interval; see tuya-interpreter's device customization docs.
+  The bridge is sent `{"action": "request", "cmd": 18, "data": [<dp ids>]}` with the DP ids always given.
 - A send channel from a newer tuya-interpreter that this version cannot handle is skipped with a warning, instead of
   dropping the rest of that device's update.
-- Require tuya-interpreter 0.1.4. The rule pack level is now 5: pack files that use `refresh` reach only this version
-  and later, since an older tuya-interpreter refuses the key.
+- Require tuya-interpreter 0.1.5 and ildevice-homeassistant 0.2.9, which registers such an entity disabled. The rule
+  pack level is now 5: pack files that use `refresh` reach only this version and later, since an older tuya-interpreter
+  refuses the key.
 
 ## [0.2.5] — 2026-12-12
 
