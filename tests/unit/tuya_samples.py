@@ -31,3 +31,13 @@ def curtain():
             "function": f, "status_range": {**f, "percent_state": fn("percent_state", "Integer", unit="%", min=0, max=100, scale=0, step=1)},
             "status": {}, "local_strategy": strat({"1": ("control", "Enum"), "2": ("percent_control", "Integer"),
                                                     "3": ("percent_state", "Integer")})}
+
+
+def metering_plug():
+    sw = {"switch_1": fn("switch_1", "Boolean")}
+    meter = {code: fn(code, "Integer", min=0, max=99999, scale=scale, step=1)
+             for code, scale in (("cur_current", 0), ("cur_power", 1), ("cur_voltage", 1))}
+    return {"id": "plug1", "category": "cz", "product_id": "pp", "name": "Plug", "product_name": "Smart Plug",
+            "function": sw, "status_range": {**sw, **meter}, "status": {},
+            "local_strategy": strat({"1": ("switch_1", "Boolean"), "18": ("cur_current", "Integer"),
+                                     "19": ("cur_power", "Integer"), "20": ("cur_voltage", "Integer")})}

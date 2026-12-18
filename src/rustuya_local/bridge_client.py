@@ -225,7 +225,14 @@ class BridgeClient(_BridgeFollower):
             await asyncio.sleep(0)          # let the done-callbacks drop finished tasks (awaiting done ones never yields)
 
     async def _send_command(self, cmd: BridgeCommand) -> None:
-        await self._publish(cmd.action, cmd.device_id, {"dps": cmd.dps} if cmd.dps is not None else {})
+        extra: dict[str, Any] = {}
+        if cmd.dps is not None:
+            extra["dps"] = cmd.dps
+        if cmd.cmd is not None:
+            extra["cmd"] = cmd.cmd
+            if cmd.data is not None:
+                extra["data"] = cmd.data
+        await self._publish(cmd.action, cmd.device_id, extra)
 
     async def registry(self, *, refresh: bool = False, timeout: float = 15.0) -> dict[str, dict[str, Any]]:
         """Share this service's complete snapshot; coalesce refreshes with its own status cycle."""

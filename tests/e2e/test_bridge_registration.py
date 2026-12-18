@@ -183,12 +183,16 @@ async def test_commands_take_the_command_templates_form():
     bridge_client.send_command(BridgeCommand("eb1", "set", {"1": False}))
     bridge_client.send_command(BridgeCommand("eb1", "set", {"21": "colour", "24": "000003e803e8"}))
     bridge_client.send_command(BridgeCommand("eb1", "get", None))
+    bridge_client.send_command(BridgeCommand("eb1", "request", cmd=18, data=[19, 20]))
     await bridge_client.drain()
     sent = [(t, p) for t, p, *_ in bridge.published if t.startswith("rustuya/command")]
     assert sent[0] == ("rustuya/command/set/eb1/1", "false")
     assert sent[1][0] == "rustuya/command/set/eb1/-"
     assert json.loads(sent[1][1]) == {"action": "set", "id": "eb1", "dps": {"21": "colour", "24": "000003e803e8"}}
     assert sent[2][0] == "rustuya/command/get/eb1/-" and json.loads(sent[2][1]) == {"action": "get", "id": "eb1"}
+    # a refresh (UPDATEDPS): `data` is the bare DP list the bridge passes on as `dpId`
+    assert sent[3][0] == "rustuya/command/request/eb1/-"
+    assert json.loads(sent[3][1]) == {"action": "request", "id": "eb1", "cmd": 18, "data": [19, 20]}
 
 
 async def test_a_restart_republishes_devices_as_they_were_without_a_flap():
