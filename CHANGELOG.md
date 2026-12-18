@@ -11,7 +11,8 @@ Release notes are read by the release workflow before publishing.
   ids>]}` with the DP ids always given.
 - A send channel from a newer tuya-interpreter that this version cannot handle is skipped with a warning, instead of
   dropping the rest of that device's update.
-- Require tuya-interpreter 0.1.4.
+- Require tuya-interpreter 0.1.4. The rule pack level is now 5: pack files that use `refresh` reach only this version
+  and later, since an older tuya-interpreter refuses the key.
 
 ## [0.2.5] — 2026-12-12
 

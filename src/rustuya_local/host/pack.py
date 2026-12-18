@@ -37,7 +37,8 @@ from .overrides import SETTINGS_FILE
 
 _LOGGER = logging.getLogger(__name__)
 
-LEVEL = 4                                         # 2: `cover` settings; 3: `delta`; 4: rule-layer files (tuya2ildevice 0.4, tuya-interpreter)
+LEVEL = 5                                         # 2: `cover` settings; 3: `delta`; 4: rule-layer files (tuya2ildevice 0.4, tuya-interpreter)
+                                                  # 5: `refresh` (tuya-interpreter 0.1.4)
 BASE_URL = "https://raw.githubusercontent.com/3735943886/tuya-interpreter/master/rules/builtin/"
 MANIFEST = "manifest.json"
 LEDGER = ".tuya2ildevice_pack.json"                # kept across the rename: existing installs own their files by it
