@@ -62,7 +62,7 @@ Home Assistant restart the devices show their last values, unavailable, until th
 
 - **Devices**: the Tuya Cloud list compared with what the bridge holds. You can filter by *missing*, *bridge only*,
   *mismatch*, *online* and *offline*, see sub-devices under their gateway, add, update or remove devices, edit a
-  device's IP, key and version (*Edit device*), and *Register manually* (Wi-Fi devices or sub-devices without a cloud login).
+  device's IP, key and version (*Edit device*), ask a connected device for its current values (*Query status*), and *Register manually* (Wi-Fi devices or sub-devices without a cloud login).
 - **Converter files**: list, edit, delete or drop in your own rule files (see [Non-standard devices](#non-standard-devices)),
   and *Update builtin rules*.
 - **Options**:

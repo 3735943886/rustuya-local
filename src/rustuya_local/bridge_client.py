@@ -267,6 +267,11 @@ class BridgeClient(_BridgeFollower):
             else:
                 waiter.cancel()
 
+    async def query(self, device_id: str) -> None:
+        """Ask a device for its current values (`get`). Returns once published: the bridge answers a single `get` only
+        when it fails, and the values come as the device's ordinary events."""
+        await self._publish("get", device_id, {}, strict=True)
+
     async def _publish(self, action: str, device_id: str, extra: dict[str, Any], *, strict: bool = False) -> None:
         if self._templates is None:
             if strict:

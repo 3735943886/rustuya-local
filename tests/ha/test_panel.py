@@ -861,3 +861,30 @@ async def test_cloud_status_polls_extend_the_idle_deadline(hass, loaded, hass_cl
         assert not manager.closed
     assert (await c.delete("/api/rustuya/cloud")).status == 200
     assert manager.closed
+
+
+async def test_query_asks_one_registered_device_for_its_values(hass, loaded, hass_client):
+    _, service = await loaded({})
+    c = await hass_client()
+    assert (await c.post("/api/rustuya/query", json={"id": "lamp"})).status == 404      # no bridge client yet
+    asked = []
+
+    class Client:
+        error = None
+
+        async def registry(self):
+            return {"lamp": {"id": "lamp"}}
+
+        async def query(self, device_id):
+            if self.error:
+                raise self.error
+            asked.append(device_id)
+
+    service.bridge_client = Client()
+    assert (await c.post("/api/rustuya/query", json={"id": "lamp"})).status == 200
+    assert (await c.post("/api/rustuya/query", json={"id": "other"})).status == 404
+    for bad in ({}, {"id": 1}, {"id": ""}, []):
+        assert (await c.post("/api/rustuya/query", json=bad)).status == 400
+    assert asked == ["lamp"]
+    service.bridge_client.error = RuntimeError("down")
+    assert (await c.post("/api/rustuya/query", json={"id": "lamp"})).status == 502

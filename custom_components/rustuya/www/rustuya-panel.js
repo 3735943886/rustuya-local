@@ -176,6 +176,7 @@ const I18N = {
     missing_gateway_note: "Sub-devices below name this gateway, which is in neither the cloud list nor the bridge.",
     link_online: "Connected to the bridge", link_offline: "Not connected to the bridge",
     act_add: "Add", act_update: "Update", act_remove: "Remove",
+    act_query: "Query status", query_sent: "Asked {who} for its status", query_failed: "Not queried: {error}",
     confirm_remove_device: "Remove {who} from the bridge?",
     set_bridge_root: "Bridge topic root", set_bridge_root_hint: "The MQTT root rustuya-bridge uses (its mqtt_root_topic).",
     set_devices_path: "Device file", set_devices_path_hint: "The tuyadevices.json rustuya-manager keeps; relative to the config directory.",
@@ -246,6 +247,7 @@ const I18N = {
     missing_gateway_note: "아래 서브 기기들이 가리키는 게이트웨이가 클라우드 목록에도 브리지에도 없습니다.",
     link_online: "브리지에 연결됨", link_offline: "브리지에 연결되지 않음",
     act_add: "추가", act_update: "갱신", act_remove: "삭제",
+    act_query: "상태 조회", query_sent: "{who}에 상태를 요청했습니다", query_failed: "조회하지 못했습니다: {error}",
     confirm_remove_device: "{who}을(를) 브리지에서 삭제할까요?",
     set_bridge_root: "브리지 토픽 root", set_bridge_root_hint: "rustuya-bridge가 쓰는 MQTT root(mqtt_root_topic).",
     set_devices_path: "기기 파일", set_devices_path_hint: "rustuya-manager가 관리하는 tuyadevices.json. config 디렉터리 기준 상대 경로.",
@@ -656,12 +658,14 @@ class BridgeSection {
     const acts = el("span", { class: "acts" },
       live ? el("span", { class: `dot ${live}`, title: live === "online" ? t("link_online") : t("link_offline") }) : "",
       el("span", { class: `pill cat-${category}` }, t(`cat_${category}`)));
-    const act = (label, icon, cat, fn) => el("button", {
-      class: `act icon-button cat-${cat}`, title: label, "aria-label": label,
+    const act = (label, icon, cat, fn, disabled = false) => el("button", {
+      class: `act icon-button cat-${cat}`, title: label, "aria-label": label, disabled,
       onclick: (e) => { e.stopPropagation(); fn(); },
     }, el("ha-icon", { icon: `mdi:${icon}` }));
     if (d.category === "missing") acts.append(act(t("act_add"), "plus", "missing", () => this.one("add", d)));
     if (d.category === "mismatch") acts.append(act(t("act_update"), "sync", "mismatch", () => this.one("update", d)));
+    // the bridge silently skips a device it has no connection to
+    if (d.category !== "missing") acts.append(act(t("act_query"), "refresh", category, () => this.query(d), live === "offline"));
     if (d.category !== "missing") acts.append(act(t("edit_device"), "pencil", category, () => this.openManual(d)));
     if (d.category !== "missing") acts.append(act(t("act_remove"), "trash-can-outline", "orphan", () => this.one("remove", d)));
     const card = el("div", { class: `dev cat-${category}${child ? " child" : ""}${live === "offline" ? " offline" : ""}`,
@@ -749,6 +753,15 @@ class BridgeSection {
     const who = nameOf(d) ? `${nameOf(d)} (${d.id})` : d.id;
     if (verb === "remove" && !confirm(t("confirm_remove_device", { who }))) return;
     await this.load({ [verb]: [d.id] });
+  }
+
+  async query(d) {
+    try {
+      await this.panel._api("POST", "query", { id: d.id });
+      this.panel._toast(t("query_sent", { who: nameOf(d) || d.id }));
+    } catch (e) {
+      this.panel._toast(t("query_failed", { error: message(e) }));
+    }
   }
 
 

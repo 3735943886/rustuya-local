@@ -57,7 +57,7 @@ async def async_setup(hass: HomeAssistant, entry: Any) -> None:
         hass.data[_VIEWS_KEY] = True
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC_URL, str(WWW), False)])
-        for view in (ConvertersView, ConverterView, PackView, BridgeView, SettingsView, OptionsView, CloudView):
+        for view in (ConvertersView, ConverterView, PackView, BridgeView, QueryView, SettingsView, OptionsView, CloudView):
             hass.http.register_view(view())
         websocket_api.async_register_command(hass, ws_subscribe_links)
     if PANEL_URL not in hass.data.get(frontend.DATA_PANELS, {}):
@@ -635,6 +635,33 @@ class BridgeView(_View):
             return self.json_message(f"could not send the command to the bridge: {e}", HTTPStatus.BAD_GATEWAY)
         finally:
             await manager_session.close_manager(manager)
+
+
+class QueryView(_View):
+    """POST `{"id": device}`: ask that device for its current values, through the running service. Nothing waits for
+    the device; what it answers reaches its entities like any other report."""
+
+    url = "/api/rustuya/query"
+    name = "api:rustuya:query"
+
+    @_entry_view
+    async def post(self, request: web.Request, entry: Any, runtime: Any) -> web.Response:
+        body = await _json_body(request)
+        device_id = body.get("id") if isinstance(body, dict) else None
+        if not isinstance(device_id, str) or not device_id:
+            return self.json_message('the body is {"id": device id}', HTTPStatus.BAD_REQUEST)
+        client = getattr(runtime.service, "bridge_client", None)
+        if client is None:
+            return self.json_message("rustuya is not running", HTTPStatus.NOT_FOUND)
+        try:
+            if device_id not in await client.registry():
+                return self.json_message("device is not registered on the bridge", HTTPStatus.NOT_FOUND)
+            await client.query(device_id)
+        except TimeoutError:
+            return self.json_message("timed out waiting for the bridge", HTTPStatus.BAD_GATEWAY)
+        except Exception as e:  # noqa: BLE001 -- broker down, or a command topic that cannot carry it
+            return self.json_message(f"could not send the command to the bridge: {e}", HTTPStatus.BAD_GATEWAY)
+        return self.json({"sent": 1})
 
 
 @websocket_api.require_admin

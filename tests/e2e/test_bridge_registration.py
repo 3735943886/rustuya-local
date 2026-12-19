@@ -471,3 +471,30 @@ async def test_the_link_summary_counts_the_held_devices_by_what_was_heard(chain)
     await settle(runner, bridge_client, bridge, il)
     assert bridge_client.link_summary() == {"file": 5, "held": 4, "reporting": 1, "not_connected": 1, "no_state": 1,
                                             "not_heard": 1}
+
+
+async def test_query_publishes_a_get_without_waiting_for_an_acknowledgement(chain):
+    """The bridge stays silent on a single successful `get`."""
+    bridge, _il, _runner, client = chain
+    await client.query("a")
+    assert json.loads(bridge.published[-1][1]) == {"action": "get", "id": "a"}
+    assert not client._command_waiters
+
+
+@pytest.mark.parametrize(("template", "topic"), [
+    ("{root}/command/{action}/{id}/{dp}", "tuya/command/get/a/-"),
+    ("{root}/cmd", "tuya/cmd"),
+    ("home/{id}/do/{action}", "home/a/do/get"),
+])
+async def test_query_follows_the_bridges_command_template(template, topic):
+    bridge = InProcessTransport()
+    await bridge.publish("tuya/bridge/config", json.dumps({
+        "mqtt_root_topic": "tuya", "mqtt_command_topic": template,
+        "mqtt_event_topic": "{root}/event/{type}/{id}", "mqtt_message_topic": "{root}/{level}/{id}"}), 0, True)
+    client = BridgeClient(bridge, "tuya")
+    await client.start(timeout=1)
+    await client.query("a")
+    sent, payload, *_ = bridge.published[-1]
+    client.stop()
+    assert sent == topic
+    assert json.loads(payload) == {"action": "get", "id": "a"}

@@ -10,6 +10,7 @@ Release notes are read by the release workflow before publishing.
   setting is shown; for any other metering device its entity is registered disabled, to be enabled if needed. A `refresh`
   block in an override sets the DPs and the interval; see tuya-interpreter's device customization docs.
   The bridge is sent `{"action": "request", "cmd": 18, "data": [<dp ids>]}` with the DP ids always given.
+- The panel's device list has a *Query status* button: it asks that one device for its current values (`get`).
 - A send channel from a newer tuya-interpreter that this version cannot handle is skipped with a warning, instead of
   dropping the rest of that device's update.
 - A writable text of class `time` is a Home Assistant time entity, as ildevice-homeassistant has it since 0.2.5.
