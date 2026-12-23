@@ -57,5 +57,44 @@ Bump the version in `pyproject.toml` and `custom_components/rustuya/manifest.jso
 workflow runs the tests, publishes to PyPI, and creates the GitHub release with the wheel, sdist and manager drop-in zip.
 HACS installs from the GitHub release, and the integration then installs the exact `rustuya-local` version from PyPI.
 
+### Upstream repositories and release order
+
+```
+rustuya (crate) ──► rustuya-bridge (PyPI: pyrustuyabridge) ──┐
+tuya-interpreter (PyPI) ─────────────────────────────────────┼──► rustuya-local
+ildevice-homeassistant (PyPI) ───────────────────────────────┘    (rusthinq-homeassistant uses it too)
+```
+
+rustuya-manager (also required) depends on pyrustuyabridge with a loose floor and rarely needs a release for this.
+
+| repository | tag (rc / final) | what the tag publishes |
+|---|---|---|
+| rustuya | `v0.4.8-rc.1` / `v0.4.8` | crates.io |
+| rustuya-bridge | `v…` **and** `py-v…` (`-rc.1` suffix for an rc) | `v`: binaries and Docker; `py-v`: pyrustuyabridge on PyPI |
+| tuya-interpreter | `interpreter-v0.1.5-rc.1` / `interpreter-v0.1.5` | PyPI and crates.io |
+| ildevice-homeassistant | `v0.2.9rc1` / `v0.2.9` | PyPI and GitHub release |
+| rustuya-local | `v0.2.6rc3` / `v0.2.6` | PyPI and GitHub release (HACS) |
+
+Release upstream first, downstream last. rustuya-bridge names its rustuya version in `Cargo.toml` (and locks it in
+`Cargo.lock`), so a rustuya release is followed by a bridge release that names it. tuya-interpreter and
+ildevice-homeassistant are independent of that chain and of each other.
+
+Where rustuya-local names the upstream versions (change all of them together):
+
+- `pyproject.toml` `dependencies`: floors (`>=`) of tuya-interpreter and pyrustuyabridge
+- `pyproject.toml` `test` extra: `ildevice-homeassistant==` its floor in the manifest
+- `custom_components/rustuya/manifest.json` `requirements`: the same floors, plus ildevice-homeassistant as
+  `>=X,<0.3`, never an exact pin, since rusthinq-homeassistant requires it too
+- `.github/workflows/_test.yml`, job `minimum`: the floors, exactly
+
+Rules:
+
+- pip and uv skip a pre-release unless the requirement itself names one, so `>=0.4.6` never installs `0.4.7rc1`.
+  To test an upstream rc, raise the floor to that rc (`>=0.4.7rc1`).
+- A rustuya-local rc may require upstream rcs. A final release requires only upstream finals: release those first
+  and raise the floors to them.
+- After raising floors to versions not tested together yet, publish one more rustuya-local rc and check it on a real
+  Home Assistant before the final.
+
 `hacs.json` declares Home Assistant 2025.3 or newer: the first release with both Python 3.13 (required by
 `rustuya-local`) and paho-mqtt 2.x (2025.2 pins 1.6.1). `tests/ha` passes on 2025.3.0 as well as the current release.
