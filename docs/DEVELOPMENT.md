@@ -62,7 +62,7 @@ HACS installs from the GitHub release, and the integration then installs the exa
 ```
 rustuya (crate) ──► rustuya-bridge (PyPI: pyrustuyabridge) ──┐
 tuya-interpreter (PyPI) ─────────────────────────────────────┼──► rustuya-local
-ildevice-homeassistant (PyPI) ───────────────────────────────┘    (rusthinq-homeassistant uses it too)
+ildevice-homeassistant (PyPI) ───────────────────────────────┘    (rusthinq-local uses it too)
 ```
 
 rustuya-manager (also required) depends on pyrustuyabridge with a loose floor and rarely needs a release for this.
