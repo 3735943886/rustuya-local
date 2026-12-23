@@ -37,6 +37,7 @@ from .const import (
     CONF_BROKER_HOST,
     CONF_BROKER_PASSWORD,
     CONF_BROKER_PORT,
+    CONF_BROKER_TLS,
     CONF_BROKER_USERNAME,
     CONF_DEVICES_PATH,
     DEFAULT_BRIDGE_LOG_LEVEL,
@@ -71,6 +72,7 @@ def _broker_schema(defaults: dict[str, Any] | None = None, *, root: bool = False
         vol.Required(CONF_BROKER_PORT, default=d.get(CONF_BROKER_PORT, DEFAULT_BROKER_PORT)): int,
         vol.Optional(CONF_BROKER_USERNAME, default=d.get(CONF_BROKER_USERNAME, "")): str,
         vol.Optional(CONF_BROKER_PASSWORD, default=d.get(CONF_BROKER_PASSWORD, "")): str,
+        vol.Optional(CONF_BROKER_TLS, default=d.get(CONF_BROKER_TLS, False)): bool,
     }
     if root:
         fields[vol.Required(CONF_BRIDGE_ROOT, default=d.get(CONF_BRIDGE_ROOT, DEFAULT_BRIDGE_ROOT))] = str

@@ -84,7 +84,7 @@ async def test_the_user_menu_offers_the_beginner_mode_first(hass):
     assert result["type"] == "menu" and result["menu_options"] == ["builtin", "embedded", "external"]
 
 
-BROKER = {"broker_host": "h", "broker_port": 1883, "broker_username": "", "broker_password": ""}
+BROKER = {"broker_host": "h", "broker_port": 1883, "broker_username": "", "broker_password": "", "broker_tls": False}
 
 
 @pytest.mark.parametrize("manager_installed", [True, False])
@@ -149,7 +149,8 @@ async def test_the_built_in_broker_without_its_packages_shows_an_error(hass, mon
 
 
 async def test_an_unreachable_broker_keeps_the_form_open(hass):
-    typed = {"broker_host": "mqtt.lan", "broker_port": 1884, "broker_username": "u", "broker_password": "p"}
+    typed = {"broker_host": "mqtt.lan", "broker_port": 1884, "broker_username": "u", "broker_password": "p",
+             "broker_tls": True}
     result = await _start(hass)
     r = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "external"})
     with patch("custom_components.rustuya.config_flow._probe_bridge", return_value="cannot_connect"):
@@ -159,7 +160,8 @@ async def test_an_unreachable_broker_keeps_the_form_open(hass):
 
 
 async def test_a_bridge_not_on_the_default_root_asks_for_its_root(hass):
-    typed = {"broker_host": "mqtt.lan", "broker_port": 1884, "broker_username": "u", "broker_password": "p"}
+    typed = {"broker_host": "mqtt.lan", "broker_port": 1884, "broker_username": "u", "broker_password": "p",
+             "broker_tls": True}
     result = await _start(hass)
     r = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "external"})
     with patch("custom_components.rustuya.config_flow._probe_bridge", return_value="bridge_not_found") as probe:

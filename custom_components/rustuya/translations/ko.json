@@ -17,6 +17,7 @@
           "broker_port": "브로커 포트",
           "broker_username": "브로커 사용자 이름 (선택)",
           "broker_password": "브로커 비밀번호 (선택)",
+          "broker_tls": "TLS 사용 (mqtts; 포트는 보통 8883)",
           "bridge_root": "브리지 토픽 root"
         }
       },
@@ -27,7 +28,8 @@
           "broker_host": "브로커 호스트",
           "broker_port": "브로커 포트",
           "broker_username": "브로커 사용자 이름 (선택)",
-          "broker_password": "브로커 비밀번호 (선택)"
+          "broker_password": "브로커 비밀번호 (선택)",
+          "broker_tls": "TLS 사용 (mqtts; 포트는 보통 8883)"
         }
       },
       "builtin": {

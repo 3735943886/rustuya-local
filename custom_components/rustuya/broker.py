@@ -15,6 +15,7 @@ from .const import (
     CONF_BROKER_HOST,
     CONF_BROKER_PASSWORD,
     CONF_BROKER_PORT,
+    CONF_BROKER_TLS,
     CONF_BROKER_USERNAME,
     PLATFORMS,
 )
@@ -30,11 +31,26 @@ async def resolve(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
 
     endpoint = await builtin_broker.async_ensure(hass)
     return {**data, CONF_BROKER_HOST: endpoint.host, CONF_BROKER_PORT: endpoint.port,
-            CONF_BROKER_USERNAME: endpoint.username, CONF_BROKER_PASSWORD: endpoint.password}
+            CONF_BROKER_USERNAME: endpoint.username, CONF_BROKER_PASSWORD: endpoint.password, CONF_BROKER_TLS: False}
+
+
+def host(data: dict[str, Any]) -> str:
+    """The broker's host name or address, as a connection takes it: an IPv6 address typed in brackets, as in a URL,
+    without them."""
+    value = data[CONF_BROKER_HOST].strip()
+    return value[1:-1] if value.startswith("[") and value.endswith("]") else value
+
+
+def tls(data: dict[str, Any]) -> bool:
+    return bool(data.get(CONF_BROKER_TLS))
 
 
 def url(data: dict[str, Any]) -> str:
-    return f"mqtt://{data[CONF_BROKER_HOST]}:{data[CONF_BROKER_PORT]}"
+    """`mqtt://host:port`, or `mqtts://` with TLS; an IPv6 address in brackets, so its colons are not the port's."""
+    name = host(data)
+    if ":" in name:
+        name = f"[{name}]"
+    return f"{'mqtts' if tls(data) else 'mqtt'}://{name}:{data[CONF_BROKER_PORT]}"
 
 
 def credentials(data: dict[str, Any]) -> tuple[str | None, str | None]:
@@ -101,8 +117,8 @@ def transport(data: dict[str, Any], client_id: str, will: Any = None) -> Any:
     from rustuya_local.host import MqttTransport
 
     username, password = credentials(data)
-    return MqttTransport(data[CONF_BROKER_HOST], data[CONF_BROKER_PORT], client_id=client_id, username=username,
-                         password=password, will=will)
+    return MqttTransport(host(data), data[CONF_BROKER_PORT], client_id=client_id, username=username,
+                         password=password, will=will, tls=tls(data))
 
 
 def topic_ok(value: str) -> bool:

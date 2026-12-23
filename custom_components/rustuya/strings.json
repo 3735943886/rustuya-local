@@ -17,6 +17,7 @@
           "broker_port": "Broker port",
           "broker_username": "Broker username (optional)",
           "broker_password": "Broker password (optional)",
+          "broker_tls": "Use TLS (mqtts; the port is usually 8883)",
           "bridge_root": "Bridge topic root"
         }
       },
@@ -27,7 +28,8 @@
           "broker_host": "Broker host",
           "broker_port": "Broker port",
           "broker_username": "Broker username (optional)",
-          "broker_password": "Broker password (optional)"
+          "broker_password": "Broker password (optional)",
+          "broker_tls": "Use TLS (mqtts; the port is usually 8883)"
         }
       },
       "builtin": {
