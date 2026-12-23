@@ -73,9 +73,23 @@ jobs:
           sudo journalctl -u mosquitto --no-pager | tail -50
           exit 1
 
+      # Home Assistant pins its dependencies in package_constraints.txt, which its wheel metadata does not carry:
+      # without it the resolver takes the newest release of each, which Home Assistant and its test harness never
+      # ran with (habluetooth 10 dropped a function the harness patches, and every HA test failed at setup).
+      - name: Take the Home Assistant constraints
+        working-directory: rustuya-local
+        run: |
+          phcc=$(python -c 'import re, tomllib; print(next(m.group(1) for r in tomllib.load(open("pyproject.toml", "rb"))["project"]["optional-dependencies"]["test-ha"] if (m := re.fullmatch(r"pytest-homeassistant-custom-component==(.+)", r))))')
+          ha=$(curl -sfL "https://pypi.org/pypi/pytest-homeassistant-custom-component/$phcc/json" \
+            | jq -r '.info.requires_dist[] | select(startswith("homeassistant==")) | ltrimstr("homeassistant==")')
+          test -n "$ha"
+          echo "pytest-homeassistant-custom-component $phcc, Home Assistant $ha"
+          curl -sfL -o "$RUNNER_TEMP/ha-constraints.txt" \
+            "https://raw.githubusercontent.com/home-assistant/core/$ha/homeassistant/package_constraints.txt"
+
       - name: Install rustuya-local + test extras
         working-directory: rustuya-local
-        run: uv pip install --system -e ".[test,test-ha,fullstack,manager]"
+        run: uv pip install --system -e ".[test,test-ha,fullstack,manager]" -c "$RUNNER_TEMP/ha-constraints.txt"
 
       - name: ruff
         working-directory: rustuya-local

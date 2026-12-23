@@ -35,6 +35,9 @@ uvx ruff==0.16.8 check src tests custom_components scripts
 The complete suite uses Python 3.14 because the consumer and Home Assistant test dependencies require it.
 Install `mosquitto` for broker tests and Node.js for panel JavaScript tests. The command above installs the consumer
 from a sibling checkout and other dependencies from the package index; CI follows the same approach.
+CI also installs under the `package_constraints.txt` of the Home Assistant release that the pinned
+`pytest-homeassistant-custom-component` requires (add `-c` with that file locally to match it): without it the
+newest release of each HA dependency is taken, and the test harness can break on one HA never ran with.
 Missing base or test dependencies can fail collection; optional broker, emulator and fixture tests skip when their
 prerequisites are unavailable. The full-stack device comparison uses `../tuya-interpreter/tests/golden`; IL wire and
 topic vectors use `../ildevice/vectors` (or the `ILDEVICE` environment variable). Keep those checkouts for these checks.
@@ -84,7 +87,7 @@ Where rustuya-local names the upstream versions (change all of them together):
 - `pyproject.toml` `dependencies`: floors (`>=`) of tuya-interpreter and pyrustuyabridge
 - `pyproject.toml` `test` extra: `ildevice-homeassistant==` its floor in the manifest
 - `custom_components/rustuya/manifest.json` `requirements`: the same floors, plus ildevice-homeassistant as
-  `>=X,<0.3`, never an exact pin, since rusthinq-homeassistant requires it too
+  `>=X,<0.3`, never an exact pin, since rusthinq-local requires it too
 - `.github/workflows/_test.yml`, job `minimum`: the floors, exactly
 
 Rules:
