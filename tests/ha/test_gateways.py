@@ -25,8 +25,12 @@ class Client:
 
     def __init__(self, real):
         self.real, self.held, self.log = real, {}, []
+        self.unread = {}                    # registered on the bridge since the last `status`
 
     async def registry(self, *, refresh=False):
+        if refresh:
+            self.held.update(self.unread)
+            self.unread = {}
         return {i: dict(r) for i, r in self.held.items()}
 
     async def publish_command(self, action, *, target_id, target_name=None, extra=None):
@@ -97,6 +101,12 @@ async def test_a_refused_key_puts_the_earlier_registration_back(panel_api):
     panel_api.bridge.held["g2"] = dict(held)
     assert (await panel_api.choose("s1", "g2"))["result"] == "rejected"
     assert panel_api.bridge.held["g2"] == held
+
+
+async def test_a_gateway_registered_moments_ago_is_not_removed(panel_api):
+    panel_api.bridge.unread["g2"] = held = {"id": "g2", "name": "Mine", "key": "typed"}
+    assert (await panel_api.choose("s1", "g2"))["result"] == "rejected"
+    assert panel_api.bridge.held["g2"] == held and ("remove", "g2") not in panel_api.bridge.log
 
 
 async def test_an_unreachable_gateway_is_saved_only_on_request(panel_api):

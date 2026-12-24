@@ -56,6 +56,9 @@ async def choose(session: Any, subdevice_id: str, gateway_id: str, *, force: boo
     that are not on offer (`choices`)."""
     from tuyawizard import assign_gateway
 
+    # read now, not as last heard: undoing a failed try would remove a gateway registered since
+    await session.wait_registry_refresh()
+    await session.sync()
     data, records = session.records_copy()
     before = {r["id"]: (r.get("local_key"), r.get("parent")) for r in records if "id" in r}
     assign_gateway(records, subdevice_id, gateway_id)
