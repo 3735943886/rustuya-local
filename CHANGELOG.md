@@ -7,10 +7,11 @@ Release notes are read by the release workflow before publishing.
 - Gateways that Tuya Cloud sends without a `local_key` (#13): with more than one, their sub-devices could not be linked,
   and adding any of them failed with *Device must have either (cid & parent_id) … or (key)*. The panel now shows such
   sub-devices together with *Choose gateway*: the key is taken from the sub-devices and tried on the gateway, and the
-  choice is saved only if it connects (or, when the gateway cannot be reached, on request). *Choose the gateway again*
+  choice is saved only if it connects (or, when the gateway does not answer, on request). *Choose the gateway again*
   on the gateway corrects a choice, swapping two that were the wrong way round. A later fetch from Tuya Cloud keeps
   the choice. Requires rustuya-manager 0.2.5.
-
+- Setup has a *Use TLS* option for the MQTT broker (`mqtts`, checked against the system's CA certificates), and a broker
+  given as an IPv6 address, with or without brackets, is connected to.
 - Refresh: a metering plug that leaves power, current and voltage unreported on a steady load can be asked periodically to
   report them again (Tuya `UPDATEDPS`, #10). A device with such DPs has a *Refresh interval* setting (seconds, `0` off, at
   least 15). It is off until you set it. For the 25 products in tuya-interpreter's list of those known to need it the
