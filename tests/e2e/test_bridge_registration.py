@@ -498,3 +498,40 @@ async def test_query_follows_the_bridges_command_template(template, topic):
     client.stop()
     assert sent == topic
     assert json.loads(payload) == {"action": "get", "id": "a"}
+
+
+@pytest.mark.parametrize(("frames", "expected"), [
+    ([0], 0), ([914], 914), ([905, 0], 0), ([905], 905), ([], None),
+])
+async def test_add_and_check_reports_the_connection_after_the_add(chain, frames, expected):
+    import asyncio
+
+    bridge, _, _, client = chain
+    client.sync_devices([lamp("gw")])
+    task = asyncio.create_task(client.add_and_check("gw", name="Hub", extra={"key": "k"}, timeout=0.1))
+    await asyncio.sleep(0)
+    await bridge.publish("rustuya/error/gw", '{"errorCode":914}', 0, False)      # the registration being replaced
+    await bridge.settle()
+    await reply(bridge, json.dumps({"action": "add", "status": "ok", "id": "gw"}))
+    for code in frames:
+        await bridge.publish("rustuya/error/gw", json.dumps({"errorCode": code}), 0, True)
+    await bridge.settle()
+    assert await task == expected
+    assert not client._link_probes
+    sent = [json.loads(p[1]) for p in bridge.published if '"add"' in str(p[1]) and '"key"' in str(p[1])]
+    assert sent[0] == {"action": "add", "id": "gw", "key": "k", "name": "Hub"}
+
+
+async def test_add_and_check_of_an_unchanged_device_takes_its_known_connection(chain):
+    import asyncio
+
+    bridge, _, runner, client = chain
+    client.sync_devices([lamp("gw")])
+    await reply(bridge, json.dumps({"action": "status", "status": "ok", "devices": {"gw": {"id": "gw", "key": "k"}}}))
+    await bridge.publish("rustuya/error/gw", '{"errorCode":0}', 0, True)
+    await settle(runner, client, bridge)
+    for key, expected in (("k", 0), ("other", None)):
+        task = asyncio.create_task(client.add_and_check("gw", name=None, extra={"key": key}, timeout=0.05))
+        await asyncio.sleep(0)
+        await reply(bridge, json.dumps({"action": "add", "status": "ok", "id": "gw"}))
+        assert await task == expected

@@ -76,6 +76,28 @@ def templates_from_config(cfg: dict, root: str) -> BridgeTemplates:
                            payload=cfg.get("mqtt_payload_template") or DEFAULT_PAYLOAD)
 
 
+LINK_OK, LINK_REJECTED = 0, 914      # the bridge's `errorCode`: connected; the device refused the local key or version
+
+
+class _LinkProbe:
+    """What the bridge says of one device's connection after an `add`, for `add_and_check`."""
+
+    def __init__(self) -> None:
+        self.code: int | None = None
+        self.settled = asyncio.Event()
+
+    def restart(self) -> None:
+        self.code = None
+        self.settled.clear()
+
+    def heard(self, code: Any) -> None:
+        self.code = code
+        if code in (LINK_OK, LINK_REJECTED):
+            self.settled.set()
+        else:
+            self.settled.clear()
+
+
 def payload_text(payload: bytes | str) -> str:
     """An MQTT payload as text: a transport hands over bytes or str."""
     return payload.decode("utf-8", "replace") if isinstance(payload, bytes) else payload
@@ -170,6 +192,8 @@ class BridgeClient(_BridgeFollower):
         self.runner: Runner | None = None
         self._pending: set[asyncio.Task] = set()
         self._command_waiters: dict[tuple[str, str], asyncio.Future] = {}
+        self._link_probes: dict[str, _LinkProbe] = {}
+        self._link_code: dict[str, Any] = {}                # per device: the `errorCode` last heard
         # registration tracking (only when `sync_devices` was ever called; otherwise the caller owns the Hub's set)
         self._records: dict[str, dict] | None = None      # every device in the device file, by id
         self._registered: set[str] | None = None          # what the bridge holds; None until its first `status`
@@ -266,6 +290,26 @@ class BridgeClient(_BridgeFollower):
                 waiter.exception()
             else:
                 waiter.cancel()
+
+    async def add_and_check(self, device_id: str, *, name: str | None, extra: dict[str, Any],
+                            timeout: float) -> int | None:
+        """`add` a device, then wait for its connection to settle: `LINK_OK`, `LINK_REJECTED`, or after `timeout` the
+        last other code heard (None: nothing). What an earlier registration still said before the bridge took this one
+        does not count; an `add` that changes nothing keeps the connection, and so its last code."""
+        held = (self._registry or {}).get(device_id, {})
+        unchanged = all((held.get(k) or None) == (extra.get(k) or None) for k in ("key", "ip", "version"))
+        probe = self._link_probes[device_id] = _LinkProbe()
+        try:
+            await self.publish_command("add", target_id=device_id, target_name=name, extra=extra)
+            if unchanged and probe.code is None and device_id in self._link_code:
+                probe.heard(self._link_code[device_id])
+            try:
+                await asyncio.wait_for(probe.settled.wait(), timeout)
+            except TimeoutError:
+                pass
+            return probe.code
+        finally:
+            self._link_probes.pop(device_id, None)
 
     async def query(self, device_id: str) -> None:
         """Ask a device for its current values (`get`). Returns once published: the bridge answers a single `get` only
@@ -425,6 +469,7 @@ class BridgeClient(_BridgeFollower):
         self._undecodable.discard(device_id)
         self._link_logged.pop(device_id, None)
         self._last_conn.pop(device_id, None)
+        self._link_code.pop(device_id, None)
         self._last_state.pop(device_id, None)
 
     # ---- inbound bridge messages ---------------------------------------------------------------------
@@ -470,6 +515,9 @@ class BridgeClient(_BridgeFollower):
         if (device_id := _link_device(vars_, parsed)) is not None:
             conn = Connected() if parsed.get("errorCode") == 0 else Disconnected()
             self._last_conn[device_id] = conn
+            self._link_code[device_id] = parsed.get("errorCode")
+            if not retained and (probe := self._link_probes.get(device_id)) is not None:
+                probe.heard(parsed.get("errorCode"))
             self._log_link(device_id, parsed)
             self._await_state(device_id, parsed.get("errorCode"), retained)
             self.runner.on_bridge_message(device_id, conn, retained=retained)       # a retained one asks for no `get`
@@ -481,6 +529,8 @@ class BridgeClient(_BridgeFollower):
                 waiter = self._command_waiters.get(key)
                 if waiter is not None and not waiter.done():
                     if parsed.get("status") == "ok":
+                        if key[0] == "add" and (probe := self._link_probes.get(key[1])) is not None:
+                            probe.restart()
                         waiter.set_result(None)
                     elif parsed.get("status") == "error":
                         waiter.set_exception(RuntimeError(str(parsed.get("error") or "bridge command failed")))
@@ -497,6 +547,7 @@ class BridgeClient(_BridgeFollower):
         if action == "clear" and target in (None, "all", "bridge"):
             self._registered.clear()
             self._last_conn.clear()
+            self._link_code.clear()
             self._last_state.clear()
             self._heard.clear()
         elif not target or target == "bridge":

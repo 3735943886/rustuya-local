@@ -172,6 +172,17 @@ const I18N = {
     bridge_nothing: "Nothing to send",
     no_category: "No category is selected.", no_device_in_categories: "No device in the selected categories.",
     no_devices: "No devices in the cloud list or on the bridge.",
+    no_gateway: "gateway not known",
+    no_gateway_note: "Tuya Cloud sent more than one gateway without its key, so it cannot be told which one these sub-devices belong to. Choose it here.",
+    choose_gateway: "Choose gateway", choose_gateway_again: "Choose the gateway again",
+    choose_gateway_hint: "These sub-devices share one gateway. Choose it, and its key is taken from them and tried on the gateway. If other sub-devices have that gateway already, the two swap.",
+    gateway_group: "Sub-devices", gateway_current: "{name} (current)", gateway_unlikely: "{name} (may not be a gateway)",
+    gateway_apply: "Try and save", gateway_trying: "Connecting to the gateway… this can take 20 seconds.",
+    gateway_connected: "Connected and saved. If the sub-devices still report nothing after a while, choose again.",
+    gateway_rejected: "The gateway refused this key, so nothing was changed. Choose another one. (A wrong protocol version set for the gateway gives the same answer.)",
+    gateway_unreachable: "The gateway could not be reached, so the key could not be checked and nothing was changed. Check that it is on, or save the choice unchecked.",
+    gateway_force: "Save unchecked", gateway_forced: "Saved without checking the key",
+    gateway_no_key: "Tuya Cloud sent no key for {name}, and no sub-devices are left to take it from. Enter the key with Register manually.",
     missing_gateway: "missing gateway",
     missing_gateway_note: "Sub-devices below name this gateway, which is in neither the cloud list nor the bridge.",
     link_online: "Connected to the bridge", link_offline: "Not connected to the bridge",
@@ -243,6 +254,17 @@ const I18N = {
     bridge_nothing: "보낼 것이 없습니다",
     no_category: "선택한 분류가 없습니다.", no_device_in_categories: "선택한 분류에 기기가 없습니다.",
     no_devices: "클라우드 목록에도 브리지에도 기기가 없습니다.",
+    no_gateway: "게이트웨이 미확인",
+    no_gateway_note: "Tuya 클라우드가 키 없이 보낸 게이트웨이가 여러 대라서, 이 서브 기기들이 어느 게이트웨이 소속인지 알 수 없습니다. 여기서 선택하세요.",
+    choose_gateway: "게이트웨이 선택", choose_gateway_again: "게이트웨이 다시 선택",
+    choose_gateway_hint: "이 서브 기기들은 같은 게이트웨이 소속입니다. 게이트웨이를 고르면 서브 기기의 키로 연결해 봅니다. 다른 서브 기기들이 이미 그 게이트웨이를 쓰고 있으면 서로 맞바꿉니다.",
+    gateway_group: "서브 기기", gateway_current: "{name} (현재)", gateway_unlikely: "{name} (게이트웨이가 아닐 수 있음)",
+    gateway_apply: "확인 후 저장", gateway_trying: "게이트웨이에 연결하는 중… 20초쯤 걸릴 수 있습니다.",
+    gateway_connected: "연결을 확인하고 저장했습니다. 시간이 지나도 서브 기기 상태가 들어오지 않으면 다시 선택하세요.",
+    gateway_rejected: "게이트웨이가 이 키를 거부해 아무것도 바꾸지 않았습니다. 다른 게이트웨이를 선택하세요. (게이트웨이에 설정한 프로토콜 버전이 틀려도 같은 응답이 옵니다.)",
+    gateway_unreachable: "게이트웨이에 연결할 수 없어 키를 확인하지 못했고, 아무것도 바꾸지 않았습니다. 전원을 확인하거나, 확인 없이 저장하세요.",
+    gateway_force: "확인 없이 저장", gateway_forced: "키를 확인하지 않고 저장했습니다",
+    gateway_no_key: "Tuya 클라우드가 {name}의 키를 보내지 않았고, 키를 가져올 서브 기기도 없습니다. 수동 등록에서 키를 직접 입력하세요.",
     missing_gateway: "게이트웨이 없음",
     missing_gateway_note: "아래 서브 기기들이 가리키는 게이트웨이가 클라우드 목록에도 브리지에도 없습니다.",
     link_online: "브리지에 연결됨", link_offline: "브리지에 연결되지 않음",
@@ -444,6 +466,7 @@ class BridgeSection {
     this.panel = panel;
     this.devices = null;                                  // null until the first load
     this.online = {};                                     // the service's link state, with the list
+    this.gateways = { gateways: [], groups: [] };         // gateways the cloud sent without a key, and their sub-devices
     this.links = {};                                      // live from rustuya/subscribe_links while the panel is open
     this.unsub = null;
     const f = stored("rustuya.filters", CATEGORIES);
@@ -497,6 +520,7 @@ class BridgeSection {
       const r = selection ? await this.panel._api("POST", "bridge", selection) : await this.panel._api("GET", "bridge");
       this.devices = r.devices;
       this.online = r.online || {};
+      this.gateways = r.gateways || { gateways: [], groups: [] };
       this.status.textContent = r.cloud_loaded ? "" : t("bridge_no_cloud");
       if (selection) this.panel._toast(!r.sent ? t("bridge_nothing") : r.sent === 1 ? t("bridge_sent_one") : t("bridge_sent_many", { n: r.sent }));
     } catch (e) {
@@ -584,7 +608,7 @@ class BridgeSection {
     }
     const nodes = [];
     for (const e of entries) {
-      nodes.push(e.device ? this.card(e.device, false) : this.placeholder(e.id));
+      nodes.push(e.device ? this.card(e.device, false) : e.group ? this.unlinked(e.group) : this.placeholder(e.id));
       for (const k of e.kids) nodes.push(this.card(k, true));
     }
     this.list.replaceChildren(...nodes);
@@ -603,15 +627,20 @@ class BridgeSection {
   }
 
   // Gateways and WiFi devices at the top level with their sub-devices under them; a sub-device whose gateway is in
-  // neither list hangs under a placeholder. An entry shows when it or one of its sub-devices passes the filters; a
+  // neither list hangs under a placeholder, and so does a group whose gateway is still to be chosen. An entry shows when it or one of its sub-devices passes the filters; a
   // shown gateway shows its children for context, except when filtering synced devices by one link state.
   tree() {
     const byId = new Map(this.devices.map((d) => [d.id, d]));
     const kids = new Map();
     const top = [];
+    const groups = (this.gateways?.groups || []).filter((g) => !g.parent);
+    const groupOf = new Map(groups.flatMap((g) => g.subdevices.map((d) => [d.id, g])));
+    const unlinked = new Map(groups.map((g) => [g, []]));
     for (const d of this.devices) {
       const s = side(d);
-      if (s.type === "SubDevice" && s.parent_id) {
+      if (!s.parent_id && groupOf.has(d.id)) {
+        unlinked.get(groupOf.get(d.id)).push(d);
+      } else if (s.type === "SubDevice" && s.parent_id) {
         if (!kids.has(s.parent_id)) kids.set(s.parent_id, []);
         kids.get(s.parent_id).push(d);
       } else {
@@ -621,6 +650,7 @@ class BridgeSection {
     const entries = top.map((d) => ({ id: d.id, device: d, kids: kids.get(d.id) || [] }));
     for (const d of top) kids.delete(d.id);
     for (const [id, list] of kids) if (!byId.has(id)) entries.push({ id, device: null, kids: list });
+    for (const [group, list] of unlinked) if (list.length) entries.push({ id: list[0].id, device: null, group, kids: list });
     const value = (d) => this.sort === "name" ? (side(d).name || "").toLowerCase()
       : this.sort === "category" ? RANK[this.category(d)] : d.id;
     // a placeholder (a missing gateway) sorts as a missing device, by its id
@@ -648,6 +678,81 @@ class BridgeSection {
       el("div", { class: "muted" }, t("missing_gateway_note")));
   }
 
+  unlinked(group) {
+    return el("div", { class: "placeholder" },
+      el("div", { class: "row" }, el("span", { class: "pill cat-missing" }, t("no_gateway")),
+        el("button", { class: "primary", onclick: () => this.openGateway(group) }, t("choose_gateway"))),
+      el("div", { class: "muted" }, t("no_gateway_note")));
+  }
+
+  // the group a device's card can choose a gateway for: its own, or for a gateway without a key the first one open
+  groupFor(d) {
+    const { gateways, groups } = this.gateways;
+    return groups.find((g) => g.parent === d.id || g.subdevices.some((s) => s.id === d.id))
+      || (gateways.some((g) => g.id === d.id && g.gateway) ? groups.find((g) => !g.parent) : null) || null;
+  }
+
+  add(d) {
+    const s = side(d);
+    if (s.type === "SubDevice" ? s.parent_id : s.key) return this.one("add", d);
+    const group = this.groupFor(d);
+    if (group) return this.openGateway(group, d.id);
+    if (s.type !== "SubDevice") {
+      this.status.className = "error";
+      this.status.textContent = t("gateway_no_key", { name: nameOf(d) || d.id });
+      return undefined;
+    }
+    return this.one("add", d);
+  }
+
+  openGateway(group, preselect = null) {
+    if (this.busy) return;
+    const { gateways } = this.gateways;
+    const select = el("select", { "aria-label": t("choose_gateway") }, ...[...gateways].sort((a, b) => b.gateway - a.gateway).map((g) =>
+      el("option", { value: g.id }, g.id === group.parent ? t("gateway_current", { name: g.name || g.id })
+        : g.gateway ? g.name || g.id : t("gateway_unlikely", { name: g.name || g.id }))));
+    const first = gateways.find((g) => g.id === preselect && g.id !== group.parent)
+      || gateways.find((g) => g.gateway && g.id !== group.parent) || gateways[0];
+    if (first) select.value = first.id;
+    const status = el("div", { class: "muted", role: "status" });
+    const force = el("button", { type: "button", hidden: true, onclick: () => apply(true) }, t("gateway_force"));
+    const submit = el("button", { type: "submit", class: "primary" }, t("gateway_apply"));
+    const cancel = el("button", { type: "button", onclick: () => this.dialog.close() }, t("cancel"));
+    select.addEventListener("change", () => { force.hidden = true; status.textContent = ""; });
+    const apply = async (unchecked) => {
+      if (this.busy || !select.value) return;
+      this.busy = true;
+      for (const control of [select, submit, force, cancel]) control.disabled = true;
+      status.className = "muted";
+      status.textContent = unchecked ? t("bridge_sending") : t("gateway_trying");
+      let r;
+      try {
+        r = await this.panel._api("POST", "gateway", { subdevice: group.subdevices[0].id, gateway: select.value, force: unchecked });
+      } catch (e) {
+        status.className = "error";
+        status.textContent = message(e);
+        return;
+      } finally {
+        this.busy = false;
+        for (const control of [select, submit, force, cancel]) control.disabled = false;
+      }
+      if (!r.saved) {
+        status.className = "error";
+        status.textContent = t(`gateway_${r.result}`);
+        force.hidden = r.result !== "unreachable";
+        return;
+      }
+      this.dialog.close();
+      this.panel._toast(t(unchecked ? "gateway_forced" : "gateway_connected"));
+      await this.load();
+    };
+    this.dialog.replaceChildren(el("form", { onsubmit: (event) => { event.preventDefault(); apply(false); } },
+      el("h3", {}, t(group.parent ? "choose_gateway_again" : "choose_gateway")), el("p", { class: "muted" }, t("choose_gateway_hint")),
+      el("p", {}, el("b", {}, `${t("gateway_group")}: `), group.subdevices.map((d) => d.name || d.id).join(", ")),
+      select, status, el("div", { class: "foot" }, cancel, force, submit)));
+    this.dialog.showModal();
+  }
+
   card(d, child) {
     const s = side(d);
     const name = nameOf(d) || d.id;
@@ -662,7 +767,10 @@ class BridgeSection {
       class: `act icon-button cat-${cat}`, title: label, "aria-label": label, disabled,
       onclick: (e) => { e.stopPropagation(); fn(); },
     }, el("ha-icon", { icon: `mdi:${icon}` }));
-    if (d.category === "missing") acts.append(act(t("act_add"), "plus", "missing", () => this.one("add", d)));
+    if (d.category === "missing") acts.append(act(t("act_add"), "plus", "missing", () => this.add(d)));
+    if (this.gateways?.groups.some((g) => g.parent === d.id)) {
+      acts.append(act(t("choose_gateway_again"), "swap-horizontal", category, () => this.openGateway(this.groupFor(d))));
+    }
     if (d.category === "mismatch") acts.append(act(t("act_update"), "sync", "mismatch", () => this.one("update", d)));
     // the bridge silently skips a device it has no connection to
     if (d.category !== "missing") acts.append(act(t("act_query"), "refresh", category, () => this.query(d), live === "offline"));

@@ -57,7 +57,7 @@ async def async_setup(hass: HomeAssistant, entry: Any) -> None:
         hass.data[_VIEWS_KEY] = True
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC_URL, str(WWW), False)])
-        for view in (ConvertersView, ConverterView, PackView, BridgeView, QueryView, SettingsView, OptionsView, CloudView):
+        for view in (ConvertersView, ConverterView, PackView, BridgeView, GatewayView, QueryView, SettingsView, OptionsView, CloudView):
             hass.http.register_view(view())
         websocket_api.async_register_command(hass, ws_subscribe_links)
     if PANEL_URL not in hass.data.get(frontend.DATA_PANELS, {}):
@@ -625,7 +625,9 @@ class BridgeView(_View):
                     await manager.wait_registry_refresh()
                     diff = await manager.sync()
             state = getattr(manager, "state", None)
-            return self.json({"devices": bridge_sync.listing(diff, getattr(state, "bridge", None)), "sent": sent,
+            choices = getattr(manager, "gateway_choices", None)
+            return self.json({"gateways": choices() if choices is not None else {"gateways": [], "groups": []},
+                              "devices": bridge_sync.listing(diff, getattr(state, "bridge", None)), "sent": sent,
                               "cloud_loaded": bool(getattr(state, "cloud", True)),
                               "online": _online(runtime.service)})
         except TimeoutError:
@@ -635,6 +637,51 @@ class BridgeView(_View):
             return self.json_message(f"could not send the command to the bridge: {e}", HTTPStatus.BAD_GATEWAY)
         finally:
             await manager_session.close_manager(manager)
+
+
+class GatewayView(_View):
+    """POST `{"subdevice": id, "gateway": id, "force": bool}`: link the group of sub-devices `subdevice` is in to a
+    gateway the cloud sent without a key (the `gateways` of the bridge list), after trying the key on the gateway
+    (gateways.py). Answers `{"result": "connected" | "rejected" | "unreachable", "saved": bool}`."""
+
+    url = "/api/rustuya/gateway"
+    name = "api:rustuya:gateway"
+
+    @_entry_view
+    async def post(self, request: web.Request, entry: Any, runtime: Any) -> web.Response:
+        from . import async_refresh_devices, gateways, manager_session
+
+        body = await _json_body(request)
+        if (not isinstance(body, dict) or not isinstance(body.get("subdevice"), str)
+                or not isinstance(body.get("gateway"), str) or not isinstance(body.get("force", False), bool)):
+            return self.json_message('the body is {"subdevice": id, "gateway": id, "force": bool}',
+                                     HTTPStatus.BAD_REQUEST)
+        hass = request.app["hass"]
+        if not await manager_session.available(hass):
+            return self.json_message("rustuya-manager is not installed", HTTPStatus.NOT_IMPLEMENTED)
+        try:
+            session = await manager_session.open_panel_for_entry(hass, entry.data, runtime.service)
+        except manager_session.Busy:
+            return self.json_message("a Tuya login or device sync window is open; close it and try again",
+                                     HTTPStatus.CONFLICT)
+        except Exception as e:  # noqa: BLE001 -- broker down, bridge not answering: any of it is a 502
+            return self.json_message(f"cannot reach the bridge: {e}", HTTPStatus.BAD_GATEWAY)
+        try:
+            outcome = await gateways.choose(session, body["subdevice"], body["gateway"],
+                                            force=body.get("force", False))
+            await session.wait_registry_refresh()
+        except ValueError as e:
+            return self.json_message(str(e), HTTPStatus.BAD_REQUEST)
+        except TimeoutError:
+            return self.json_message("timed out waiting for the bridge", HTTPStatus.BAD_GATEWAY)
+        except OSError as e:
+            return self.json_message(f"could not save the device file: {e}", HTTPStatus.INTERNAL_SERVER_ERROR)
+        except RuntimeError as e:
+            return self.json_message(f"could not send the command to the bridge: {e}", HTTPStatus.BAD_GATEWAY)
+        finally:
+            await manager_session.close_manager(session)
+            await async_refresh_devices(hass, entry)          # the file may have changed, also when a later step failed
+        return self.json(outcome)
 
 
 class QueryView(_View):

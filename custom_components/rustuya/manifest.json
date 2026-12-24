@@ -11,7 +11,7 @@
   "requirements": [
     "tuya-interpreter>=0.1.5rc1",
     "paho-mqtt>=2.0",
-    "rustuya-manager>=0.2.3",
+    "rustuya-manager>=0.2.5",
     "pyrustuyabridge>=0.4.6",
     "pymqttd==0.1.0",
     "rustuya-local==0.2.6rc3",

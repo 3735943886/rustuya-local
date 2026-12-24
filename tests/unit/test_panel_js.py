@@ -193,6 +193,29 @@ section.devices.push(device("cycle-a", "cycle-b"), device("cycle-b", "cycle-a"))
 assert.equal(section.category(section.devices.at(-1)), "offline");
 section.filters.clear();
 assert.deepEqual(section.tree(), []);
+const loose = (id) => ({ id, category: "missing", cloud: { name: id, type: "SubDevice", cid: id } });
+const hub = (id, key) => ({ id, category: "missing", cloud: { name: id, type: "WiFi", key } });
+const [open, linked] = [{ parent: null, subdevices: [{ id: "s1" }, { id: "s2" }] }, { parent: "h2", subdevices: [{ id: "s3" }] }];
+Object.assign(section, { devices: [hub("h1"), hub("h2", "k"), loose("s1"), loose("s2"), loose("s9")], filters: new Set(["missing"]),
+  gateways: { gateways: [{ id: "h1", gateway: true }, { id: "h2", gateway: true }], groups: [open, linked] } });
+const pending = section.tree().filter(e => e.group);
+assert.equal(pending.length, 1);
+assert.deepEqual(pending[0].kids.map(d => d.id), ["s1", "s2"]);
+assert.equal(section.tree().some(e => e.device?.id === "s1"), false);
+assert.equal(section.tree().some(e => e.device?.id === "s9"), true);
+assert.equal(section.groupFor({ id: "h1" }), open);
+assert.equal(section.groupFor({ id: "h2" }), linked);
+assert.equal(section.groupFor({ id: "s9" }), null);
+const calls = [];
+section.one = (verb, d) => calls.push([verb, d.id]);
+section.openGateway = (group, id) => calls.push([group, id]);
+section.status = {};
+for (const d of [hub("h2", "k"), hub("h1"), loose("s1"), loose("s9")]) section.add(d);
+assert.deepEqual(calls, [["add", "h2"], [open, "h1"], [open, "s1"], ["add", "s9"]]);
+section.gateways = { gateways: [{ id: "h1", gateway: true }], groups: [] };
+section.add(hub("h1"));
+assert.equal(calls.length, 4);
+assert.equal(section.status.textContent, "gateway_no_key");
 '''
     result = subprocess.run([node, "-e", constants + bridge + script], text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stderr
